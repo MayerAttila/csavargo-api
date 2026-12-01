@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readMapConfig } from "../modules/maps/config.js";
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -43,6 +44,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
     }
     storage.SUPABASE_URL = url.origin;
   }
-  return { ...config, storage };
+  return { ...config, storage, maps: readMapConfig(env) };
 }
 export type Config = ReturnType<typeof readConfig>;

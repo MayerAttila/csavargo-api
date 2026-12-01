@@ -124,3 +124,21 @@ model RateLimit {
   count       Int
   lastRequest BigInt
 }
+
+model MapSearchCounter {
+  key       String   @id
+  count     Int
+  expiresAt DateTime @db.Timestamptz
+
+  @@index([expiresAt])
+}
+
+model MapSearchSession {
+  id          String   @id @db.Uuid
+  userId      String
+  suggestions Int
+  completed   Boolean  @default(false)
+  expiresAt   DateTime @db.Timestamptz
+
+  @@index([expiresAt])
+}

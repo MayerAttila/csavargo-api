@@ -13,13 +13,14 @@ import { createAvatarStore, type AvatarStore } from "./modules/auth/avatar-store
 import { createAvatarCleanup } from "./modules/auth/avatar-cleanup.js";
 import { consumeAuthLimit } from "./modules/auth/rate-limit.js";
 import { registerTripRoutes } from "./modules/trips/routes.js";
+import { registerMapRoutes } from "./modules/maps/routes.js";
 import { registerCompanionRoutes } from "./modules/companions/routes.js";
 import { registerTripInvitationRoutes } from "./modules/trips/invitations.js";
 import { createDestinationCoverLookup } from "./modules/trips/destination-cover.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import type { Writable } from "node:stream";
 
-export async function buildApp(options: { config?: Config; mailer?: Mailer; avatarStore?: AvatarStore; logStream?: Writable } = {}) {
+export async function buildApp(options: { config?: Config; mailer?: Mailer; avatarStore?: AvatarStore; logStream?: Writable; mapFetch?: typeof fetch } = {}) {
   const config = options.config;
   const app = Fastify({
     trustProxy: config?.TRUSTED_PROXY ? config.TRUSTED_PROXY.split(",").map((item) => item.trim()) : false,
@@ -68,6 +69,7 @@ export async function buildApp(options: { config?: Config; mailer?: Mailer; avat
   }
   registerAuthRoutes(app, auth, config?.BETTER_AUTH_URL ?? "http://localhost:3000", consumeLimit);
   const webOrigin = config?.WEB_ORIGIN ?? "http://localhost:3000";
+  registerMapRoutes(app, auth, prisma, config?.maps, webOrigin, options.mapFetch);
   registerProfileRoutes(app, auth, prisma, webOrigin, avatarStore, avatarCleanup?.run);
   const lookupCover = createDestinationCoverLookup(webOrigin);
   registerTripRoutes(app, auth, prisma, webOrigin, lookupCover);

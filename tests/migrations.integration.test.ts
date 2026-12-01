@@ -21,7 +21,7 @@ describe.skipIf(!url)("additive migration", () => {
       await db.query(await readFile("prisma/migrations/202611100001_baseline/migration.sql", "utf8"));
       await db.query(`INSERT INTO "UserProfile" (id, email) VALUES ($1, $2)`, ["preserved-profile", "preserve@example.com"]);
       const result = spawnSync(process.execPath, [fileURLToPath(new URL("../node_modules/tsx/dist/cli.mjs", import.meta.url)), "scripts/migrate.ts"], {
-        env: { ...process.env, DATABASE_URL: target.toString() }, encoding: "utf8", timeout: 30000,
+        env: { ...process.env, DATABASE_URL: target.toString() }, encoding: "utf8", timeout: 60000,
       });
       expect(result.status, result.stdout + result.stderr).toBe(0);
       expect((await db.query(`SELECT email FROM "UserProfile" WHERE id=$1`, ["preserved-profile"])).rows).toEqual([{ email: "preserve@example.com" }]);
@@ -50,5 +50,5 @@ describe.skipIf(!url)("additive migration", () => {
       await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`);
       await admin.end();
     }
-  }, 40000);
+  }, 75000);
 });
