@@ -2050,6 +2050,10 @@
                                     "locality": {
                                       "type": "string",
                                       "maxLength": 200
+                                    },
+                                    "arrivalTime": {
+                                      "type": "string",
+                                      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
                                     }
                                   },
                                   "required": [
@@ -2348,6 +2352,10 @@
                                     "locality": {
                                       "type": "string",
                                       "maxLength": 200
+                                    },
+                                    "arrivalTime": {
+                                      "type": "string",
+                                      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
                                     }
                                   },
                                   "required": [
@@ -2768,6 +2776,10 @@
                                     "locality": {
                                       "type": "string",
                                       "maxLength": 200
+                                    },
+                                    "arrivalTime": {
+                                      "type": "string",
+                                      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
                                     }
                                   },
                                   "required": [
@@ -3161,6 +3173,10 @@
                                   "locality": {
                                     "type": "string",
                                     "maxLength": 200
+                                  },
+                                  "arrivalTime": {
+                                    "type": "string",
+                                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
                                   }
                                 },
                                 "required": [
@@ -3476,6 +3492,10 @@
                                     "locality": {
                                       "type": "string",
                                       "maxLength": 200
+                                    },
+                                    "arrivalTime": {
+                                      "type": "string",
+                                      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
                                     }
                                   },
                                   "required": [
@@ -6274,6 +6294,10 @@
                                     "locality": {
                                       "type": "string",
                                       "maxLength": 200
+                                    },
+                                    "arrivalTime": {
+                                      "type": "string",
+                                      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
                                     }
                                   },
                                   "required": [
