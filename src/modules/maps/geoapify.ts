@@ -20,6 +20,7 @@ const upstreamFeature = z.object({
     lon: z.number().optional(), lat: z.number().optional(),
     name: z.string().optional(), address_line1: z.string().optional(), address_line2: z.string().optional(),
     category: z.string().optional().catch(undefined),
+    result_type: z.string().optional().catch(undefined),
     city: z.string().optional(), town: z.string().optional(), village: z.string().optional(),
     street: z.string().optional().catch(undefined),
     formatted: z.string().optional(),
@@ -31,12 +32,13 @@ const upstreamFeature = z.object({
 });
 const upstream = z.object({ features: z.array(z.unknown()) });
 
-export function geoapifyFeatures(payload: unknown, { categoryResults = false, accommodationOnly = false } = {}) {
+export function geoapifyFeatures(payload: unknown, { categoryResults = false, accommodationOnly = false, settlementsOnly = false } = {}) {
   return upstream.parse(payload).features.flatMap((item) => {
     const checked = upstreamFeature.safeParse(item);
     if (!checked.success) return [];
     const { geometry, properties } = checked.data;
     if (accommodationOnly && properties.category !== "accommodation" && !properties.category?.startsWith("accommodation.")) return [];
+    if (settlementsOnly && properties.result_type !== "city") return [];
     const raw = properties.datasource?.raw;
     const locality = properties.city ?? properties.town ?? properties.village;
     const addressLine = properties.address_line1?.trim();

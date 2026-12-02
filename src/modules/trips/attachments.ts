@@ -12,7 +12,10 @@ const maxEncodedLength = 4 * Math.ceil(maxBytes / 3);
 const slug = z.string().max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const tripParams = z.object({ slug });
 const fileParams = tripParams.extend({ id: z.uuid() });
-const stop = z.strictObject({ date: z.iso.date(), stopId: z.string().min(1).max(512) });
+const target = z.strictObject({ date: z.iso.date().optional(), stopId: z.string().min(1).max(512).optional(),
+  travelLeg: z.enum(["arrival", "departure"]).optional(),
+}).refine(({ date, stopId, travelLeg }) => travelLeg ? !date && !stopId : Boolean(date && stopId),
+  { message: "Choose a program or a travel leg" });
 const upload = z.strictObject({ id: z.uuid(), name: z.string().trim().min(1).max(180), data: z.base64().min(1).max(maxEncodedLength) });
 const attachment = z.object({ id: z.uuid(), name: z.string(), size: z.number().int().positive() });
 const download = z.any().meta({ content: { "application/octet-stream": { schema: { type: "string", format: "binary" } } } });
@@ -41,28 +44,27 @@ export function registerTripAttachmentRoutes(app: FastifyInstance, auth: Auth | 
   }
 
   routes.get("/api/trips/:slug/attachments", {
-    schema: { ...routeMeta, operationId: "listTripStopAttachments", params: tripParams, querystring: stop,
+    schema: { ...routeMeta, operationId: "listTripStopAttachments", params: tripParams, querystring: target,
       response: { 200: z.array(attachment), ...responses } },
   }, async (request, reply) => {
     const context = await access(request, reply);
     if (!context) return;
     const { prisma, userId } = context;
     const trip = await prisma.tripPlan.findUnique({ where: { userId_slug: { userId, slug: request.params.slug } }, select: { id: true, plan: true } });
-    const { date, stopId } = request.query;
-    if (!trip || !hasStop(trip.plan, date, stopId)) return reply.code(404).send(notFound);
-    return prisma.tripStopAttachment.findMany({ where: { userId, tripId: trip.id, stopDate: date, stopId }, select: metadata,
+    const scope = trip && attachmentScope(trip.plan, request.query);
+    if (!trip || !scope) return reply.code(404).send(notFound);
+    return prisma.tripStopAttachment.findMany({ where: { userId, tripId: trip.id, ...scope }, select: metadata,
       orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
   });
 
   routes.post("/api/trips/:slug/attachments", {
     bodyLimit: maxEncodedLength + 2048,
-    schema: { ...routeMeta, operationId: "uploadTripStopAttachment", params: tripParams, querystring: stop, body: upload,
+    schema: { ...routeMeta, operationId: "uploadTripStopAttachment", params: tripParams, querystring: target, body: upload,
       response: { 201: attachment, 400: error, 409: error, 413: error, ...responses } },
   }, async (request, reply) => {
     const context = await access(request, reply, true);
     if (!context) return;
     const { prisma, userId } = context;
-    const { date, stopId } = request.query;
     const { id, data } = request.body;
     const name = Buffer.from(request.body.name).toString().replace(/[\p{Cc}/\\]/gu, "").trim();
     const bytes = Buffer.from(data, "base64");
@@ -72,8 +74,9 @@ export function registerTripAttachmentRoutes(app: FastifyInstance, auth: Auth | 
       const [trip] = await tx.$queryRaw<{ id: string; plan: unknown }[]>`
         SELECT id, plan FROM "TripPlan" WHERE "userId" = ${userId} AND slug = ${request.params.slug} FOR UPDATE
       `;
-      if (!trip || !hasStop(trip.plan, date, stopId)) return { code: "missing" } as const;
-      const where = { userId, tripId: trip.id, stopDate: date, stopId };
+      const scope = trip && attachmentScope(trip.plan, request.query);
+      if (!trip || !scope) return { code: "missing" } as const;
+      const where = { userId, tripId: trip.id, ...scope };
       const prior = await tx.tripStopAttachment.findFirst({ where: { ...where, id }, select: metadata });
       if (prior) return { file: prior };
       if (await tx.tripStopAttachment.count({ where }) >= maxFiles) return { code: "limit" } as const;
@@ -81,7 +84,7 @@ export function registerTripAttachmentRoutes(app: FastifyInstance, auth: Auth | 
       return inserted.count ? { file: { id, name, size: bytes.length } } : { code: "conflict" } as const;
     });
     if (result.code === "missing") return reply.code(404).send(notFound);
-    if (result.code === "limit") return reply.code(409).send({ code: "ATTACHMENT_LIMIT", message: "Egy programhoz legfeljebb 5 fájl csatolható." });
+    if (result.code === "limit") return reply.code(409).send({ code: "ATTACHMENT_LIMIT", message: "Legfeljebb 5 fájl csatolható." });
     if (result.code === "conflict") return reply.code(409).send({ code: "ATTACHMENT_CONFLICT", message: "A feltöltés ütközött. Próbáld újra." });
     return reply.code(201).send(result.file);
   });
@@ -114,6 +117,9 @@ export function registerTripAttachmentRoutes(app: FastifyInstance, auth: Auth | 
   });
 }
 
-function hasStop(snapshot: unknown, date: string, id: string) {
-  return plan.parse(snapshot).days.find((day) => day.date === date)?.stops.some((stop) => stop.id === id) ?? false;
+function attachmentScope(snapshot: unknown, { date, stopId, travelLeg }: z.infer<typeof target>) {
+  if (travelLeg) return { travelLeg, stopDate: null, stopId: null };
+  if (date && stopId && plan.parse(snapshot).days.find((day) => day.date === date)?.stops.some((stop) => stop.id === stopId)) {
+    return { travelLeg: null, stopDate: date, stopId };
+  }
 }

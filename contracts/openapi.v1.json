@@ -101,6 +101,271 @@
         }
       }
     },
+    "/api/maps/routing": {
+      "post": {
+        "operationId": "mapRouteDurations",
+        "tags": [
+          "Maps"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "walk",
+                      "drive",
+                      "bicycle"
+                    ]
+                  },
+                  "points": {
+                    "minItems": 2,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": -180,
+                            "maximum": 180
+                          },
+                          {
+                            "type": "number",
+                            "minimum": -90,
+                            "maximum": 90
+                          }
+                        ]
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  }
+                },
+                "required": [
+                  "mode",
+                  "points"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "legs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "distanceMeters": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "durationSeconds": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "distanceMeters",
+                          "durationSeconds"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "legs"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "UNAUTHORIZED"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/maps/suggest": {
       "post": {
         "operationId": "mapSearch_suggest",
@@ -146,7 +411,8 @@
                   "category": {
                     "type": "string",
                     "enum": [
-                      "lodging"
+                      "lodging",
+                      "settlement"
                     ]
                   }
                 },
@@ -2054,6 +2320,14 @@
                                     "arrivalTime": {
                                       "type": "string",
                                       "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                                    },
+                                    "incomingMode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "walk",
+                                        "drive",
+                                        "bicycle"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -2063,6 +2337,14 @@
                                   ],
                                   "additionalProperties": false
                                 }
+                              },
+                              "routeMode": {
+                                "type": "string",
+                                "enum": [
+                                  "walk",
+                                  "drive",
+                                  "bicycle"
+                                ]
                               }
                             },
                             "required": [
@@ -2356,6 +2638,14 @@
                                     "arrivalTime": {
                                       "type": "string",
                                       "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                                    },
+                                    "incomingMode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "walk",
+                                        "drive",
+                                        "bicycle"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -2365,6 +2655,14 @@
                                   ],
                                   "additionalProperties": false
                                 }
+                              },
+                              "routeMode": {
+                                "type": "string",
+                                "enum": [
+                                  "walk",
+                                  "drive",
+                                  "bicycle"
+                                ]
                               }
                             },
                             "required": [
@@ -2780,6 +3078,14 @@
                                     "arrivalTime": {
                                       "type": "string",
                                       "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                                    },
+                                    "incomingMode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "walk",
+                                        "drive",
+                                        "bicycle"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -2789,6 +3095,14 @@
                                   ],
                                   "additionalProperties": false
                                 }
+                              },
+                              "routeMode": {
+                                "type": "string",
+                                "enum": [
+                                  "walk",
+                                  "drive",
+                                  "bicycle"
+                                ]
                               }
                             },
                             "required": [
@@ -2826,6 +3140,16 @@
                           "stopId"
                         ],
                         "additionalProperties": false
+                      }
+                    },
+                    "attachmentTravelLegs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "arrival",
+                          "departure"
+                        ]
                       }
                     }
                   },
@@ -3177,6 +3501,14 @@
                                   "arrivalTime": {
                                     "type": "string",
                                     "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                                  },
+                                  "incomingMode": {
+                                    "type": "string",
+                                    "enum": [
+                                      "walk",
+                                      "drive",
+                                      "bicycle"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -3186,6 +3518,14 @@
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            "routeMode": {
+                              "type": "string",
+                              "enum": [
+                                "walk",
+                                "drive",
+                                "bicycle"
+                              ]
                             }
                           },
                           "required": [
@@ -3496,6 +3836,14 @@
                                     "arrivalTime": {
                                       "type": "string",
                                       "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                                    },
+                                    "incomingMode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "walk",
+                                        "drive",
+                                        "bicycle"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -3505,6 +3853,14 @@
                                   ],
                                   "additionalProperties": false
                                 }
+                              },
+                              "routeMode": {
+                                "type": "string",
+                                "enum": [
+                                  "walk",
+                                  "drive",
+                                  "bicycle"
+                                ]
                               }
                             },
                             "required": [
@@ -3819,7 +4175,7 @@
             },
             "in": "query",
             "name": "date",
-            "required": true
+            "required": false
           },
           {
             "schema": {
@@ -3829,7 +4185,19 @@
             },
             "in": "query",
             "name": "stopId",
-            "required": true
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "arrival",
+                "departure"
+              ]
+            },
+            "in": "query",
+            "name": "travelLeg",
+            "required": false
           },
           {
             "schema": {
@@ -4029,7 +4397,7 @@
             },
             "in": "query",
             "name": "date",
-            "required": true
+            "required": false
           },
           {
             "schema": {
@@ -4039,7 +4407,19 @@
             },
             "in": "query",
             "name": "stopId",
-            "required": true
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "arrival",
+                "departure"
+              ]
+            },
+            "in": "query",
+            "name": "travelLeg",
+            "required": false
           },
           {
             "schema": {
@@ -6298,6 +6678,14 @@
                                     "arrivalTime": {
                                       "type": "string",
                                       "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                                    },
+                                    "incomingMode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "walk",
+                                        "drive",
+                                        "bicycle"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -6307,6 +6695,14 @@
                                   ],
                                   "additionalProperties": false
                                 }
+                              },
+                              "routeMode": {
+                                "type": "string",
+                                "enum": [
+                                  "walk",
+                                  "drive",
+                                  "bicycle"
+                                ]
                               }
                             },
                             "required": [

@@ -43,6 +43,15 @@ it("V31: accommodation suggestions exclude other and uncategorized places", () =
   expect(geoapifyFeatures(payload)).toHaveLength(5);
 });
 
+it("keeps populated places and excludes streets, districts and attractions from destination suggestions", () => {
+  const places = [["Pécs", "city"], ["Tihany", "city"], ["Kossuth utca", "street"], ["Belváros", "district"], ["Citadella", "amenity"]];
+  const payload = { features: places.map(([name, result_type], index) => ({
+    properties: { place_id: String(index), name, lon: 19.05, lat: 47.49, city: "Budapest", result_type },
+  })) };
+  expect(geoapifyFeatures(payload, { settlementsOnly: true }).map(({ properties }) => properties.name)).toEqual(["Pécs", "Tihany"]);
+  expect(geoapifyFeatures(payload)).toHaveLength(places.length);
+});
+
 describe.skipIf(!databaseUrl)("isolated database map usage", () => {
   const config = { token: "pk.offline-test", requestBudget: 3 };
   let first: ReturnType<typeof createPrisma>;
@@ -76,6 +85,16 @@ describe.skipIf(!databaseUrl)("isolated database map usage", () => {
     expect(await usage.admit("category", "first", undefined, 2)).toMatchObject({ ok: true });
     expect(await usage.admit("category", "other", undefined, 2)).toMatchObject({ code: "MAP_BUDGET" });
     expect(await usage.admit("suggest", "first", randomUUID())).toMatchObject({ ok: true });
+  });
+
+  it("caps routing separately while charging both meters, including the distance surcharge", async () => {
+    const usage = mapUsage(first, { ...config, requestBudget: 12 }, () => new Date("2026-11-30T12:00:00.000Z"));
+    const admission = await usage.admit("routing", "first", undefined, 2);
+    expect(admission).toMatchObject({ ok: true, routingDay: "2026-11-30" });
+    await usage.addRoutingSurcharge("2026-11-30", 1);
+    expect(await usage.admit("routing", "first")).toMatchObject({ code: "MAP_BUDGET" });
+    expect(await usage.admit("category", "first")).toMatchObject({ ok: true });
+    expect(await first.mapSearchCounter.findUnique({ where: { key: "geoapify:day:2026-11-30" } })).toMatchObject({ count: 4 });
   });
 
   it("counts each upstream request, checks ownership, and permits exactly one session retrieve", async () => {
@@ -153,6 +172,40 @@ describe.skipIf(!databaseUrl)("isolated database map usage", () => {
       } finally {
         await first.$executeRaw`ALTER TABLE "MapSearchCounterUnavailable" RENAME TO "MapSearchCounter"`;
       }
+    } finally {
+      await app.close();
+      await first.user.deleteMany({ where: { email } });
+    }
+  });
+
+  it("batches ordered route legs and reuses cached legs across an itinerary change", async () => {
+    const provider = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ results: [{ distance: 1400,
+      legs: [{ distance: 800, time: 600 }, { distance: 600, time: 420 }] }] }))
+      .mockResolvedValueOnce(Response.json({ results: [{ distance: 400, legs: [{ distance: 400, time: 240 }] }] }));
+    const app = await buildApp({ config: readConfig({ ...enabled, GEOAPIFY_DAILY_CREDITS: "15", NODE_ENV: "test", DATABASE_URL: databaseUrl!,
+      BETTER_AUTH_SECRET: "test-secret-for-map-search-at-least-32", WEB_ORIGIN: "http://localhost:3000" }),
+    mapFetch: provider, mailer: async () => {} });
+    const email = `${randomUUID()}@example.test`;
+    const [a, b, c, d] = [[19.01, 47.49], [19.03, 47.48], [19.05, 47.47], [19.04, 47.48]];
+    try {
+      const request = (points: number[][], cookie = "", mode = "walk") => app.inject({
+        method: "POST", url: "/api/maps/routing", headers: { cookie }, payload: { mode, points },
+      });
+      expect((await request([a, b, c])).statusCode).toBe(401);
+      const signup = await app.inject({ method: "POST", url: "/api/auth/sign-up/email", remoteAddress: "198.51.100.18",
+        payload: { name: "Route Tester", email, password: randomUUID() } });
+      expect(signup.statusCode).toBe(200);
+      const cookie = signup.cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
+      const firstLeg = { distanceMeters: 800, durationSeconds: 600 };
+      expect((await request([a, b, c], cookie)).json()).toEqual({ legs: [firstLeg, { distanceMeters: 600, durationSeconds: 420 }] });
+      const firstRequest = new URL(String(provider.mock.calls[0][0]));
+      expect(firstRequest.searchParams.get("waypoints")).toBe("47.49,19.01|47.48,19.03|47.47,19.05");
+      expect(firstRequest.searchParams.get("intermediate_waypoint_mode")).toBe("stopover");
+      expect((await request([a, b, d], cookie)).json()).toEqual({ legs: [firstLeg, { distanceMeters: 400, durationSeconds: 240 }] });
+      expect(new URL(String(provider.mock.calls[1][0])).searchParams.get("waypoints")).toBe("47.48,19.03|47.48,19.04");
+      expect((await request([a, b], cookie, "drive")).json()).toMatchObject({ code: "MAP_BUDGET" });
+      expect((await request([a, b, c], cookie)).statusCode).toBe(200);
+      expect(provider).toHaveBeenCalledTimes(2);
     } finally {
       await app.close();
       await first.user.deleteMany({ where: { email } });
