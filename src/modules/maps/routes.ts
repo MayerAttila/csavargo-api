@@ -43,13 +43,14 @@ const suggestionProvider = (features: typeof providerFeatures) => features.trans
   })),
 }));
 const lodgingSuggestions = suggestionProvider(providerFeatureSchema({ accommodationOnly: true }));
+const settlementSuggestions = suggestionProvider(providerFeatureSchema({ settlementsOnly: true }));
 const errorSchema = z.object({ code: z.string(), message: z.string() });
 const responses = { 400: errorSchema, 401: unauthorizedSchema, 403: errorSchema, 429: errorSchema, 502: errorSchema, 503: errorSchema };
 
 const operations = {
   suggest: {
     input: z.strictObject({ query: z.string().trim().min(3).max(256), session: sessionSchema, proximity: coordinates.optional(),
-      category: z.literal("lodging").optional() }),
+      category: z.enum(["lodging", "settlement"]).optional() }),
     output: z.object({ suggestions: z.array(suggestionResult).max(5) }),
     provider: suggestionProvider(providerFeatures),
   },
@@ -159,9 +160,11 @@ export function registerMapRoutes(app: FastifyInstance, auth: Auth | undefined, 
 
   register("suggest", ({ query, session, proximity, category }) => ({
     path: "v1/geocode/autocomplete", sessionId: session,
-    params: { text: query, format: "geojson", limit: category ? "20" : "5",
-      ...(category ? { type: "amenity" } : {}), ...(proximity ? { bias: `proximity:${proximity.join(",")}` } : {}) },
-    parseProvider: category ? (payload) => lodgingSuggestions.parse(payload) : undefined,
+    params: { text: query, format: "geojson", limit: category === "lodging" ? "20" : "5",
+      ...(category === "lodging" ? { type: "amenity" } : category === "settlement" ? { type: "city" } : {}),
+      ...(proximity ? { bias: `proximity:${proximity.join(",")}` } : {}) },
+    parseProvider: category === "lodging" ? (payload) => lodgingSuggestions.parse(payload)
+      : category === "settlement" ? (payload) => settlementSuggestions.parse(payload) : undefined,
   }));
   register("retrieve", ({ id, session }) => ({
     path: "v2/place-details", sessionId: session, params: { id, features: "details" },

@@ -43,6 +43,15 @@ it("V31: accommodation suggestions exclude other and uncategorized places", () =
   expect(geoapifyFeatures(payload)).toHaveLength(5);
 });
 
+it("keeps populated places and excludes streets, districts and attractions from destination suggestions", () => {
+  const places = [["Pécs", "city"], ["Tihany", "city"], ["Kossuth utca", "street"], ["Belváros", "district"], ["Citadella", "amenity"]];
+  const payload = { features: places.map(([name, result_type], index) => ({
+    properties: { place_id: String(index), name, lon: 19.05, lat: 47.49, city: "Budapest", result_type },
+  })) };
+  expect(geoapifyFeatures(payload, { settlementsOnly: true }).map(({ properties }) => properties.name)).toEqual(["Pécs", "Tihany"]);
+  expect(geoapifyFeatures(payload)).toHaveLength(places.length);
+});
+
 describe.skipIf(!databaseUrl)("isolated database map usage", () => {
   const config = { token: "pk.offline-test", requestBudget: 3 };
   let first: ReturnType<typeof createPrisma>;

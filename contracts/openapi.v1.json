@@ -411,7 +411,8 @@
                   "category": {
                     "type": "string",
                     "enum": [
-                      "lodging"
+                      "lodging",
+                      "settlement"
                     ]
                   }
                 },
