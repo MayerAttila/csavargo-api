@@ -2827,6 +2827,16 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "attachmentTravelLegs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "arrival",
+                          "departure"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -3819,7 +3829,7 @@
             },
             "in": "query",
             "name": "date",
-            "required": true
+            "required": false
           },
           {
             "schema": {
@@ -3829,7 +3839,19 @@
             },
             "in": "query",
             "name": "stopId",
-            "required": true
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "arrival",
+                "departure"
+              ]
+            },
+            "in": "query",
+            "name": "travelLeg",
+            "required": false
           },
           {
             "schema": {
@@ -4029,7 +4051,7 @@
             },
             "in": "query",
             "name": "date",
-            "required": true
+            "required": false
           },
           {
             "schema": {
@@ -4039,7 +4061,19 @@
             },
             "in": "query",
             "name": "stopId",
-            "required": true
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "arrival",
+                "departure"
+              ]
+            },
+            "in": "query",
+            "name": "travelLeg",
+            "required": false
           },
           {
             "schema": {

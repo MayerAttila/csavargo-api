@@ -64,12 +64,18 @@ model TripPlan {
   @@unique([userId, slug])
 }
 
+enum TripAttachmentLeg {
+  arrival
+  departure
+}
+
 model TripStopAttachment {
   id        String   @id
   userId    String
   tripId    String
-  stopDate  String
-  stopId    String
+  stopDate  String?
+  stopId    String?
+  travelLeg TripAttachmentLeg?
   name      String
   size      Int
   bytes     Bytes
@@ -77,6 +83,7 @@ model TripStopAttachment {
   trip      TripPlan @relation(fields: [userId, tripId], references: [userId, id], onDelete: Cascade)
 
   @@index([userId, tripId, stopDate, stopId])
+  @@index([userId, tripId, travelLeg])
 }
 
 model TripInvitation {

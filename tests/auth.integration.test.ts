@@ -175,6 +175,37 @@ describe.skipIf(!databaseUrl)("auth integration (isolated PostgreSQL)", () => {
     expect((await get(`${url}/pecs-2026-11-2`, owner.cookie)).json()).toEqual({ ...another.json(), attachmentStops: [] });
   });
 
+  it("stores private travel tickets separately and preserves them when the plan changes", async () => {
+    const owner = await signup();
+    const outsider = await signup();
+    const call = (method: "GET" | "POST" | "PUT" | "DELETE", url: string, cookie: string, payload?: object) =>
+      app.inject({ method, url, headers: { cookie, origin: config.WEB_ORIGIN }, payload });
+    const date = "2026-12-02";
+    const destination = { id: "destination", label: "Pécs", coordinates: [18.23, 46.07] };
+    const created = await call("POST", "/api/trips", owner.cookie, { id: randomUUID(), destination, start: date, end: date });
+    expect(created.statusCode).toBe(201);
+    const { slug, name, plan } = created.json();
+    const trip = `/api/trips/${slug}`;
+    const files = `${trip}/attachments`;
+    const arrive = `${files}?travelLeg=arrival`;
+    const depart = `${files}?travelLeg=departure`;
+    const ticket = { id: randomUUID(), name: "Vonatjegy.txt", data: Buffer.from("Tesztjegy").toString("base64") };
+
+    expect((await call("POST", arrive, owner.cookie, ticket)).statusCode).toBe(201);
+    expect((await call("GET", depart, owner.cookie)).json()).toEqual([]);
+    expect((await call("GET", `${arrive}&date=${date}&stopId=destination`, owner.cookie)).statusCode).toBe(400);
+    expect((await call("GET", arrive, outsider.cookie)).statusCode).toBe(404);
+    expect((await call("GET", `${files}/${ticket.id}`, outsider.cookie)).statusCode).toBe(404);
+
+    const day = "2026-12-03";
+    expect((await call("PUT", trip, owner.cookie, { name, version: 1, plan: { ...plan, start: day, end: day, arrival: { mode: "train" } } })).statusCode).toBe(200);
+    expect((await call("GET", trip, owner.cookie)).json()).toMatchObject({ attachmentTravelLegs: ["arrival"], attachmentStops: [] });
+    expect((await call("GET", arrive, owner.cookie)).json()).toMatchObject([{ id: ticket.id, name: ticket.name }]);
+    expect((await call("GET", `${files}/${ticket.id}`, owner.cookie)).body).toBe("Tesztjegy");
+    expect((await call("DELETE", `${files}/${ticket.id}`, owner.cookie)).statusCode).toBe(204);
+    expect((await call("GET", arrive, owner.cookie)).json()).toEqual([]);
+  });
+
   it("V1/V6: registration grants immediate unverified access and preserves profiles", async () => {
     const profileId = randomUUID();
     await prisma.userProfile.create({ data: { id: profileId, email: `${profileId}@example.com` } });
