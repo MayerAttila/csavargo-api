@@ -33,6 +33,16 @@ it("V27: uses specific category labels and preserves locality suggestions", () =
   expect(geoapifyFeatures(payload).at(-1)?.properties.name).toBe("Budapest");
 });
 
+it("V31: accommodation suggestions exclude other and uncategorized places", () => {
+  const categories = ["catering.restaurant", undefined, "accommodation.hotel", "accommodation.guest_house", "accommodation.apartment"];
+  const payload = { features: categories.map((category, index) => ({
+    properties: { place_id: String(index), name: `Place ${index}`, lon: 19.05, lat: 47.49, category },
+  })) };
+  expect(geoapifyFeatures(payload, { accommodationOnly: true }).map(({ properties }) => properties.place_id))
+    .toEqual(["2", "3", "4"]);
+  expect(geoapifyFeatures(payload)).toHaveLength(5);
+});
+
 describe.skipIf(!databaseUrl)("isolated database map usage", () => {
   const config = { token: "pk.offline-test", requestBudget: 3 };
   let first: ReturnType<typeof createPrisma>;
