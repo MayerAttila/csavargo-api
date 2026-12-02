@@ -13,6 +13,7 @@ import { createAvatarStore, type AvatarStore } from "./modules/auth/avatar-store
 import { createAvatarCleanup } from "./modules/auth/avatar-cleanup.js";
 import { consumeAuthLimit } from "./modules/auth/rate-limit.js";
 import { registerTripRoutes } from "./modules/trips/routes.js";
+import { registerTripAttachmentRoutes } from "./modules/trips/attachments.js";
 import { registerMapRoutes } from "./modules/maps/routes.js";
 import { registerCompanionRoutes } from "./modules/companions/routes.js";
 import { registerTripInvitationRoutes } from "./modules/trips/invitations.js";
@@ -73,6 +74,7 @@ export async function buildApp(options: { config?: Config; mailer?: Mailer; avat
   registerProfileRoutes(app, auth, prisma, webOrigin, avatarStore, avatarCleanup?.run);
   const lookupCover = createDestinationCoverLookup(webOrigin);
   registerTripRoutes(app, auth, prisma, webOrigin, lookupCover);
+  registerTripAttachmentRoutes(app, auth, prisma, webOrigin);
   registerCompanionRoutes(app, auth, prisma, webOrigin, mailer, avatarStore);
   registerTripInvitationRoutes(app, auth, prisma, webOrigin, lookupCover, mailer);
   app.get("/health", {
