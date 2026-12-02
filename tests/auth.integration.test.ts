@@ -129,7 +129,7 @@ describe.skipIf(!databaseUrl)("auth integration (isolated PostgreSQL)", () => {
     expect(limited.headers["retry-after"]).toBe("60");
   });
 
-  it("V28/V29: creates isolated trips, scopes slugs to owners, and keeps the slug on rename", async () => {
+  it("V28/V29/V44: creates isolated trips, scopes slugs to owners, and keeps the slug on rename", async () => {
     const owner = await signup();
     const other = await signup();
     const url = "/api/trips";
@@ -168,11 +168,11 @@ describe.skipIf(!databaseUrl)("auth integration (isolated PostgreSQL)", () => {
     expect(saved.json()).toEqual({ slug, name: edited.name, version: 2, plan });
     const loaded = await get(detail, owner.cookie);
     expect(loaded.headers["cache-control"]).toBe("no-store");
-    expect(loaded.json()).toEqual(saved.json());
-    expect((await get(detail, other.cookie)).json()).toEqual(created.json());
+    expect(loaded.json()).toEqual({ ...saved.json(), attachmentStops: [] });
+    expect((await get(detail, other.cookie)).json()).toEqual({ ...created.json(), attachmentStops: [] });
     expect((await write("PUT", detail, owner.cookie, edited)).json()).toEqual(saved.json());
     expect((await write("PUT", detail, owner.cookie, { ...edited, name: "Elavult módosítás" })).statusCode).toBe(409);
-    expect((await get(`${url}/pecs-2026-11-2`, owner.cookie)).json()).toEqual(another.json());
+    expect((await get(`${url}/pecs-2026-11-2`, owner.cookie)).json()).toEqual({ ...another.json(), attachmentStops: [] });
   });
 
   it("V1/V6: registration grants immediate unverified access and preserves profiles", async () => {

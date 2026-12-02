@@ -58,9 +58,25 @@ model TripPlan {
   version Int
   plan    Json
   invitations TripInvitation[]
+  attachments TripStopAttachment[]
 
   @@id([userId, id])
   @@unique([userId, slug])
+}
+
+model TripStopAttachment {
+  id        String   @id
+  userId    String
+  tripId    String
+  stopDate  String
+  stopId    String
+  name      String
+  size      Int
+  bytes     Bytes
+  createdAt DateTime @default(now())
+  trip      TripPlan @relation(fields: [userId, tripId], references: [userId, id], onDelete: Cascade)
+
+  @@index([userId, tripId, stopDate, stopId])
 }
 
 model TripInvitation {

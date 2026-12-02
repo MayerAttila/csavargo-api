@@ -15,6 +15,7 @@ const place = z.strictObject({
   locality: z.string().max(200).optional(),
 });
 const localTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+const stop = place.extend({ arrivalTime: localTime.optional() });
 const lodgingTimes = { checkInTime: localTime.optional(), checkOutTime: localTime.optional() };
 const lodging = z.union([
   place.extend(lodgingTimes),
@@ -32,7 +33,7 @@ export const plan = z.strictObject({
   departure: travelLeg.optional(),
   start: z.iso.date(),
   end: z.iso.date(),
-  days: z.array(z.strictObject({ date: z.iso.date(), stops: z.array(place).min(1) })),
+  days: z.array(z.strictObject({ date: z.iso.date(), stops: z.array(stop).min(1) })),
 }).refine(({ start, end, days }) => start <= end
   && new Set(days.map(({ date }) => date)).size === days.length
   && days.every(({ date, stops }) => start <= date && date <= end && new Set(stops.map(({ id }) => id)).size === stops.length),
@@ -41,6 +42,7 @@ const version = z.number().int().min(1).max(2_147_483_647);
 const slug = z.string().max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const name = z.string().trim().min(1).max(200);
 const trip = z.object({ slug, name, version, plan });
+const tripWithAttachments = trip.extend({ attachmentStops: z.array(z.object({ stopDate: z.iso.date(), stopId: z.string() })).optional() });
 const summary = z.object({
   slug, name, destination: z.string(), start: z.iso.date(), end: z.iso.date(),
   stopCount: z.number().int().nonnegative(), companionCount: z.number().int().nonnegative(),
@@ -115,14 +117,17 @@ export function registerTripRoutes(app: FastifyInstance, auth: Auth | undefined,
   });
 
   routes.get("/api/trips/:slug", {
-    schema: { operationId: "getTrip", tags: ["Trips"], security, params, response: { 200: trip, 401: unauthorizedSchema, 404: error, 503: error } },
+    schema: { operationId: "getTrip", tags: ["Trips"], security, params, response: { 200: tripWithAttachments, 401: unauthorizedSchema, 404: error, 503: error } },
   }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     if (!auth || !prisma) return reply.code(503).send(unavailable);
     const session = await requireSession(auth, request, reply);
     if (!session) return;
-    const saved = await prisma.tripPlan.findUnique({ where: { userId_slug: { userId: session.user.id, slug: request.params.slug } } });
-    return saved ? tripDetails(saved) : reply.code(404).send(notFound);
+    const saved = await prisma.tripPlan.findUnique({
+      where: { userId_slug: { userId: session.user.id, slug: request.params.slug } },
+      include: { attachments: { select: { stopDate: true, stopId: true }, distinct: ["stopDate", "stopId"] } },
+    });
+    return saved ? { ...tripDetails(saved), attachmentStops: saved.attachments } : reply.code(404).send(notFound);
   });
 
   routes.get("/api/trips/:slug/cover", {
@@ -157,8 +162,23 @@ export function registerTripRoutes(app: FastifyInstance, auth: Auth | undefined,
     const where = { userId: session.user.id, slug: request.params.slug };
     const input = request.body;
     const data = { version: input.version + 1, plan: input.plan, name: input.name };
-    const result = await prisma.tripPlan.updateMany({ where: { ...where, version: input.version }, data });
-    if (result.count) return { slug: where.slug, ...data };
+    const updated = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.tripPlan.updateMany({ where: { ...where, version: input.version }, data });
+      if (!count) return false;
+      await tx.$executeRaw`
+        DELETE FROM "TripStopAttachment" AS file
+        USING "TripPlan" AS trip
+        WHERE trip."userId" = ${where.userId} AND trip.slug = ${where.slug}
+          AND file."userId" = trip."userId" AND file."tripId" = trip.id
+          AND NOT EXISTS (
+            SELECT 1 FROM jsonb_array_elements(trip.plan->'days') AS day(value)
+            CROSS JOIN LATERAL jsonb_array_elements(day.value->'stops') AS stop(value)
+            WHERE day.value->>'date' = file."stopDate" AND stop.value->>'id' = file."stopId"
+          )
+      `;
+      return true;
+    });
+    if (updated) return { slug: where.slug, ...data };
 
     const saved = await prisma.tripPlan.findUnique({ where: { userId_slug: where } });
     if (!saved) return reply.code(404).send(notFound);

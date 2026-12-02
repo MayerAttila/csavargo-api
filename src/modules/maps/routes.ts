@@ -35,17 +35,22 @@ const providerFeatureSchema = (options?: Parameters<typeof geoapifyFeatures>[1])
   }) };
 });
 const providerFeatures = providerFeatureSchema();
+const suggestionProvider = (features: typeof providerFeatures) => features.transform(({ features }) => ({
+  suggestions: features.slice(0, 5).map(({ geometry, properties }) => ({
+    place_id: properties.place_id, name: properties.name, full_address: properties.full_address,
+    place_formatted: properties.place_formatted, locality: properties.context?.locality?.name, coordinates: geometry.coordinates,
+  })),
+}));
+const lodgingSuggestions = suggestionProvider(providerFeatureSchema({ accommodationOnly: true }));
 const errorSchema = z.object({ code: z.string(), message: z.string() });
 const responses = { 400: errorSchema, 401: unauthorizedSchema, 403: errorSchema, 429: errorSchema, 502: errorSchema, 503: errorSchema };
 
 const operations = {
   suggest: {
-    input: z.strictObject({ query: z.string().trim().min(3).max(256), session: sessionSchema, proximity: coordinates.optional() }),
+    input: z.strictObject({ query: z.string().trim().min(3).max(256), session: sessionSchema, proximity: coordinates.optional(),
+      category: z.literal("lodging").optional() }),
     output: z.object({ suggestions: z.array(suggestionResult).max(5) }),
-    provider: providerFeatures.transform(({ features }) => ({ suggestions: features.slice(0, 5).map(({ geometry, properties }) => ({
-      place_id: properties.place_id, name: properties.name, full_address: properties.full_address,
-      place_formatted: properties.place_formatted, locality: properties.context?.locality?.name, coordinates: geometry.coordinates,
-    })) })),
+    provider: suggestionProvider(providerFeatures),
   },
   retrieve: {
     input: z.strictObject({ id: placeId, session: sessionSchema.optional() }),
@@ -85,7 +90,7 @@ export function registerMapRoutes(app: FastifyInstance, auth: Auth | undefined, 
   const allowedOrigin = new URL(webOrigin).origin;
   const meta = { tags: ["Maps"], security: [{ sessionCookie: [] }] };
   function register<T extends SearchOperation>(operation: T, providerPath: (body: z.output<(typeof operations)[T]["input"]>) =>
-    { path?: string; params?: Record<string, string>; sessionId?: string; credits?: number }) {
+    { path?: string; params?: Record<string, string>; sessionId?: string; credits?: number; parseProvider?: (payload: unknown) => unknown }) {
     const schemas = operations[operation];
     app.post(`/api/maps/${operation}`, {
       bodyLimit: 4096,
@@ -101,7 +106,7 @@ export function registerMapRoutes(app: FastifyInstance, auth: Auth | undefined, 
       const unavailable = { code: "MAP_UNAVAILABLE", message: "A helykeresés átmenetileg szünetel." };
       if (!search || !usage) return reply.code(503).send(unavailable);
       const validated = schemas.input.parse(request.body) as z.output<(typeof operations)[T]["input"]>;
-      const { path, params, sessionId, credits } = providerPath(validated);
+      const { path, params, sessionId, credits, parseProvider } = providerPath(validated);
       if (!path) return { listItems: Object.entries(categories).map(([id, { label }]) => ({ canonical_id: id, name: label })) };
       let admission;
       try {
@@ -137,7 +142,10 @@ export function registerMapRoutes(app: FastifyInstance, auth: Auth | undefined, 
             code: "MAP_PROVIDER_LIMIT", message: "A helykeresés elérte a kérési korlátot. Próbáld újra később.",
           });
         }
-        if (response.ok) return schemas.provider.parse(await response.json());
+        if (response.ok) {
+          const payload = await response.json();
+          return parseProvider ? parseProvider(payload) : schemas.provider.parse(payload);
+        }
       } catch {
         // Provider messages and request URLs can contain private search data.
       } finally {
@@ -147,9 +155,11 @@ export function registerMapRoutes(app: FastifyInstance, auth: Auth | undefined, 
     });
   }
 
-  register("suggest", ({ query, session, proximity }) => ({
+  register("suggest", ({ query, session, proximity, category }) => ({
     path: "v1/geocode/autocomplete", sessionId: session,
-    params: { text: query, format: "geojson", limit: "5", ...(proximity ? { bias: `proximity:${proximity.join(",")}` } : {}) },
+    params: { text: query, format: "geojson", limit: category ? "20" : "5",
+      ...(category ? { type: "amenity" } : {}), ...(proximity ? { bias: `proximity:${proximity.join(",")}` } : {}) },
+    parseProvider: category ? (payload) => lodgingSuggestions.parse(payload) : undefined,
   }));
   register("retrieve", ({ id, session }) => ({
     path: "v2/place-details", sessionId: session, params: { id, features: "details" },
