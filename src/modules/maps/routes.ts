@@ -6,6 +6,7 @@ import { requireSession, unauthorizedSchema } from "../auth/routes.js";
 import type { MapConfig } from "./config.js";
 import { categories, geoapifyFeatures } from "./geoapify.js";
 import { mapUsage, type SearchOperation } from "./usage.js";
+import { registerRouting } from "./routing.js";
 
 const longitude = z.number().min(-180).max(180);
 const latitude = z.number().min(-90).max(90);
@@ -89,6 +90,7 @@ export function registerMapRoutes(app: FastifyInstance, auth: Auth | undefined, 
   const usage = search && prisma ? mapUsage(prisma, search) : undefined;
   const allowedOrigin = new URL(webOrigin).origin;
   const meta = { tags: ["Maps"], security: [{ sessionCookie: [] }] };
+  registerRouting(app, { auth, search, usage, allowedOrigin, fetchProvider, providerRetry });
   function register<T extends SearchOperation>(operation: T, providerPath: (body: z.output<(typeof operations)[T]["input"]>) =>
     { path?: string; params?: Record<string, string>; sessionId?: string; credits?: number; parseProvider?: (payload: unknown) => unknown }) {
     const schemas = operations[operation];

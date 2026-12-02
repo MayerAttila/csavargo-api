@@ -6,6 +6,7 @@ import type { PrismaClient } from "../../generated/prisma/client.js";
 import type { Auth } from "../auth/auth.js";
 import { requireSession, unauthorizedSchema } from "../auth/routes.js";
 import { createDestinationCoverLookup, destinationCover } from "./destination-cover.js";
+import { routeMode } from "../maps/routing.js";
 
 const place = z.strictObject({
   id: z.string().min(1).max(512),
@@ -15,7 +16,7 @@ const place = z.strictObject({
   locality: z.string().max(200).optional(),
 });
 const localTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
-const stop = place.extend({ arrivalTime: localTime.optional() });
+const stop = place.extend({ arrivalTime: localTime.optional(), incomingMode: routeMode.optional() });
 const lodgingTimes = { checkInTime: localTime.optional(), checkOutTime: localTime.optional() };
 const lodging = z.union([
   place.extend(lodgingTimes),
@@ -33,7 +34,7 @@ export const plan = z.strictObject({
   departure: travelLeg.optional(),
   start: z.iso.date(),
   end: z.iso.date(),
-  days: z.array(z.strictObject({ date: z.iso.date(), stops: z.array(stop).min(1) })),
+  days: z.array(z.strictObject({ date: z.iso.date(), stops: z.array(stop).min(1), routeMode: routeMode.optional() })),
 }).refine(({ start, end, days }) => start <= end
   && new Set(days.map(({ date }) => date)).size === days.length
   && days.every(({ date, stops }) => start <= date && date <= end && new Set(stops.map(({ id }) => id)).size === stops.length),
