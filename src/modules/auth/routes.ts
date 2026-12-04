@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { fromNodeHeaders } from "better-auth/node";
 import { z } from "zod";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
-import type { Auth } from "./auth.js";
+import { appleOrigin, isAppleFormCallback, type Auth } from "./auth.js";
 import { avatarSource } from "./avatar.js";
 
 export const meSchema = z.object({ user: z.object({
@@ -27,10 +27,24 @@ export function forwardAuthResponse(response: Response, reply: FastifyReply) {
   reply.header("cache-control", "no-store");
 }
 
-export function registerAuthRoutes(app: FastifyInstance, auth: Auth | undefined, publicUrl: string, consumeLimit?: (ip: string) => Promise<boolean>) {
+export function registerAuthRoutes(app: FastifyInstance, auth: Auth | undefined, publicUrl: string, consumeLimit?: (ip: string) => Promise<boolean>, providers: string[] = []) {
+  app.get("/api/auth/providers", { schema: { hide: true } }, async (_request, reply) => {
+    reply.header("cache-control", "no-store");
+    return auth ? providers : [];
+  });
+  if (providers.includes("apple")) {
+    app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string", bodyLimit: 16_384 }, (request, body, done) => {
+      if (!isAppleFormCallback(request.method, request.url, request.headers["content-type"])) {
+        return done(Object.assign(new Error("Unsupported media type"), { statusCode: 415 }));
+      }
+      done(null, body);
+    });
+  }
   app.route({ method: ["GET", "POST"], url: "/api/auth/*", schema: { hide: true }, async handler(request, reply) {
     if (!auth) return reply.code(503).send({ code: "AUTH_UNAVAILABLE", message: "A bejelentkezési szolgáltatás jelenleg nem elérhető." });
-    if (request.headers.origin && request.headers.origin !== new URL(publicUrl).origin) {
+    const appleCallback = providers.includes("apple") && isAppleFormCallback(request.method, request.url, request.headers["content-type"]);
+    const origin = request.headers.origin;
+    if (origin && origin !== new URL(publicUrl).origin && !(appleCallback && origin === appleOrigin)) {
       return reply.code(403).send({ code: "INVALID_ORIGIN", message: "Nem engedélyezett kérési forrás." });
     }
     if (consumeLimit && !await consumeLimit(request.ip)) return reply.code(429).header("retry-after", "60").send({ message: "Túl sok próbálkozás. Próbáld újra egy perc múlva." });
@@ -41,7 +55,7 @@ export function registerAuthRoutes(app: FastifyInstance, auth: Auth | undefined,
     const url = new URL(request.raw.url ?? request.url, publicUrl);
     const response = await auth.handler(new Request(url, {
       method: request.method, headers,
-      ...(request.body !== undefined ? { body: JSON.stringify(request.body) } : {}),
+      ...(request.body !== undefined ? { body: appleCallback ? String(request.body) : JSON.stringify(request.body) } : {}),
     }));
     forwardAuthResponse(response, reply);
     return reply.send(response.body ? await response.text() : null);

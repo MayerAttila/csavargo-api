@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
+import { serializerCompiler } from "fastify-type-provider-zod";
 import sharp from "sharp";
-import { forwardAuthResponse } from "../src/modules/auth/routes.js";
+import { forwardAuthResponse, registerAuthRoutes } from "../src/modules/auth/routes.js";
+import type { Auth } from "../src/modules/auth/auth.js";
 import { buildApp } from "../src/app.js";
 import { readConfig } from "../src/lib/config.js";
 import { safeRequestUrl } from "../src/lib/logging.js";
@@ -9,6 +11,39 @@ import { normalizeAvatar, storedAvatar } from "../src/modules/auth/avatar.js";
 import { createAvatarStore } from "../src/modules/auth/avatar-store.js";
 
 describe("auth HTTP boundary", () => {
+  it("publishes only configured provider IDs and requires HTTPS for Apple", () => {
+    const env = {
+      DATABASE_URL: "postgresql://localhost/test", BETTER_AUTH_SECRET: "a".repeat(32),
+      GOOGLE_CLIENT_ID: "google-id", GOOGLE_CLIENT_SECRET: "google-secret",
+      APPLE_CLIENT_ID: "apple-id", APPLE_CLIENT_SECRET: "apple-secret",
+      GITHUB_CLIENT_ID: "github-id",
+    };
+    expect(Object.keys(readConfig(env).oauth)).toEqual(["google"]);
+    expect(Object.keys(readConfig({ ...env, BETTER_AUTH_URL: "https://example.test", GITHUB_CLIENT_SECRET: "github-secret" }).oauth))
+      .toEqual(["google", "apple", "github"]);
+  });
+
+  it("forwards Apple's form callback as-is and rejects cross-origin requests on other auth routes", async () => {
+    const app = Fastify();
+    app.setSerializerCompiler(serializerCompiler);
+    const handler = vi.fn(async (_request: Request) => new Response(null, { status: 204 }));
+    registerAuthRoutes(app, { handler } as unknown as Auth, "https://csavargo.example", undefined, ["apple"]);
+    const headers = { origin: "https://appleid.apple.com", "content-type": "application/x-www-form-urlencoded" };
+    const payload = "code=provider-response&state=state-value&user=%7B%22name%22%3A%22Utaz%C3%B3%22%7D";
+    try {
+      const providers = await app.inject({ url: "/api/auth/providers" });
+      expect(providers.json()).toEqual(["apple"]);
+      expect(providers.headers["cache-control"]).toBe("no-store");
+      const callback = await app.inject({ method: "POST", url: "/api/auth/callback/apple", headers, payload });
+      expect(callback.statusCode).toBe(204);
+      expect(await handler.mock.calls[0][0].text()).toBe(payload);
+      expect((await app.inject({ method: "POST", url: "/api/auth/callback/apple", headers: { ...headers, origin: "https://foreign.example" }, payload })).statusCode).toBe(403);
+      expect((await app.inject({ method: "POST", url: "/api/auth/sign-in/social", headers, payload })).statusCode).toBe(415);
+      expect((await app.inject({ method: "POST", url: "/api/auth/sign-in/social", headers: { origin: headers.origin }, payload: {} })).statusCode).toBe(403);
+      expect(handler).toHaveBeenCalledTimes(1);
+    } finally { await app.close(); }
+  });
+
   it("normalizes raster profile images and rejects invalid or unsupported uploads", async () => {
     const png = await sharp({ create: { width: 400, height: 200, channels: 3, background: "#3b82f6" } }).png().toBuffer();
     const image = await normalizeAvatar("data:image/png;base64," + png.toString("base64"));

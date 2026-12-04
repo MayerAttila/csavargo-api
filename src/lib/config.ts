@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { readMapConfig } from "../modules/maps/config.js";
 
+export const oauthProviderIds = ["google", "apple", "github"] as const;
+type OAuthProvider = typeof oauthProviderIds[number];
+type OAuthCredentials = { clientId: string; clientSecret: string };
+
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.string().min(1),
@@ -44,6 +48,15 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
     }
     storage.SUPABASE_URL = url.origin;
   }
-  return { ...config, storage, maps: readMapConfig(env) };
+  const oauth: Partial<Record<OAuthProvider, OAuthCredentials>> = {};
+  for (const provider of oauthProviderIds) {
+    const prefix = provider.toUpperCase();
+    const clientId = env[`${prefix}_CLIENT_ID`]?.trim();
+    const clientSecret = env[`${prefix}_CLIENT_SECRET`]?.trim();
+    if (clientId && clientSecret && (provider !== "apple" || config.BETTER_AUTH_URL.startsWith("https://"))) {
+      oauth[provider] = { clientId, clientSecret };
+    }
+  }
+  return { ...config, oauth, storage, maps: readMapConfig(env) };
 }
 export type Config = ReturnType<typeof readConfig>;

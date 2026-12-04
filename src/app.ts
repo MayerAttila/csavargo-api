@@ -68,7 +68,7 @@ export async function buildApp(options: { config?: Config; mailer?: Mailer; avat
       await client.$disconnect();
     });
   }
-  registerAuthRoutes(app, auth, config?.BETTER_AUTH_URL ?? "http://localhost:3000", consumeLimit);
+  registerAuthRoutes(app, auth, config?.BETTER_AUTH_URL ?? "http://localhost:3000", consumeLimit, Object.keys(config?.oauth ?? {}));
   const webOrigin = config?.WEB_ORIGIN ?? "http://localhost:3000";
   registerMapRoutes(app, auth, prisma, config?.maps, webOrigin, options.mapFetch);
   registerProfileRoutes(app, auth, prisma, webOrigin, avatarStore, avatarCleanup?.run);
