@@ -26,7 +26,7 @@ describe("auth HTTP boundary", () => {
   it("forwards Apple's form callback as-is and rejects cross-origin requests on other auth routes", async () => {
     const app = Fastify();
     app.setSerializerCompiler(serializerCompiler);
-    const handler = vi.fn(async (_request: Request) => new Response(null, { status: 204 }));
+    const handler = vi.fn<(request: Request) => Promise<Response>>().mockResolvedValue(new Response(null, { status: 204 }));
     registerAuthRoutes(app, { handler } as unknown as Auth, "https://csavargo.example", undefined, ["apple"]);
     const headers = { origin: "https://appleid.apple.com", "content-type": "application/x-www-form-urlencoded" };
     const payload = "code=provider-response&state=state-value&user=%7B%22name%22%3A%22Utaz%C3%B3%22%7D";
